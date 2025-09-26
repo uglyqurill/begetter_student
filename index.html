@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BeBetter · Трекер</title>
+
+  <!-- Официальный скрипт Telegram WebApp -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <style>
+    :root{
+      --text:#ffffff;
+      --muted:#C7E2FF;
+
+      --bg1:#0F5CC0;
+      --bg2:#0049A8;
+      --bg3:#003C99;
+      --bg4:#003080;
+
+      --card:#0b3a7a;
+      --accent:#19E0FF;
+      --accent-2:#7AE7FF;
+
+      --body:#2dd4bf;
+      --mind:#60a5fa;
+      --meaning:#a78bfa;
+
+      --empty:#275aaa;
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      color:var(--text);
+      background:linear-gradient(180deg,var(--bg1) 0%, var(--bg2) 35%, var(--bg3) 60%, var(--bg4) 100%);
+    }
+    .wrap{max-width:900px;margin:0 auto;padding:16px 14px 120px}
+
+    /* ===== Верхняя панель ===== */
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+    .hello{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+    .hello .avatar{
+      width:34px;height:34px;border-radius:999px;
+      background:linear-gradient(135deg,#1b4f9e,#0f3c81);display:grid;place-items:center;
+      font-weight:800;color:#E7F3FF
+    }
+    .streak{
+      display:flex;align-items:center;gap:8px;
+      background:
+        linear-gradient(#0f3f87,#0c3270) padding-box,
+        linear-gradient(45deg,#ffd166,#ff9f1c) border-box;
+      border:1px solid transparent;border-radius:14px;padding:8px 12px;
+      color:#ffd166;font-weight:800;min-width:72px;justify-content:center
+    }
+    .sep{height:1px;background:linear-gradient(90deg,transparent, rgba(255,255,255,.25), transparent);margin:12px 0}
+
+    /* ===== Горизонтальный календарь ===== */
+    .days{
+      display:flex;gap:10px;overflow-x:auto;overflow-y:visible;
+      padding:8px 0; /* чтобы рамки/тени не обрезались */
+      scroll-snap-type:x proximity
+    }
+    .day{
+      flex:0 0 auto;scroll-snap-align:center;width:64px;border-radius:16px;padding:10px 8px;
+      text-align:center;cursor:pointer;user-select:none;transition:transform .12s ease;
+      background:var(--card);border:1px solid rgba(255,255,255,.18)
+    }
+    .day:hover{transform:translateY(-2px)}
+    .day.selected{
+      background:
+        linear-gradient(180deg, rgba(25,224,255,.15), rgba(122,231,255,.08)) padding-box,
+        linear-gradient(60deg, var(--body), var(--mind), var(--meaning)) border-box;
+      border:1px solid transparent;
+      box-shadow:0 0 16px rgba(122,231,255,.25);
+    }
+    .day .dow{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+    .day .num{font-size:20px;font-weight:900;line-height:1.1;margin:4px 0 6px;color:#fff}
+
+    /* ===== Кольцо-секторы: без «пиццы», шов смещён вправо ===== */
+    .ring{
+      --seg1: var(--empty);
+      --seg2: var(--empty);
+      --seg3: var(--empty);
+      position:relative;
+      width:38px;height:38px;margin:0 auto;border-radius:50%;
+    }
+    .ring::before{
+      content:"";
+      position:absolute; inset:0; border-radius:50%;
+      /* смещаем нулевой угол, чтобы шов был справа, а не сверху */
+      background: conic-gradient(from 90deg, var(--seg1) 0 120deg, var(--seg2) 120deg 240deg, var(--seg3) 240deg 360deg);
+      /* «бублик»: показываем только кольцо толщиной 6px */
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px));
+              mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px));
+    }
+    .ring::after{
+      /* аккуратная рамка поверх маски, чтобы не конфликтовала с background */
+      content:"";
+      position:absolute; inset:0; border-radius:50%;
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,.18);
+    }
+
+    /* ===== Прогресс-бары сфер ===== */
+    .spheres{display:grid;grid-template-columns:1fr;gap:12px;margin:12px 0 10px}
+    @media (min-width:740px){ .spheres{grid-template-columns:1fr 1fr 1fr} }
+    .sphere{
+      background:linear-gradient(180deg,#0f3f87,#0c3270);
+      border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px
+    }
+    .sphere .row{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+    .tag{display:inline-flex;align-items:center;gap:8px;font-weight:800}
+    .tag .dot{width:10px;height:10px;border-radius:999px}
+    .meter{
+      height:14px;border-radius:999px;background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.2);overflow:hidden;position:relative
+    }
+    .fill{height:100%;width:0%;transition: width .35s ease-out;}
+    .sphere[data-s="body"] .fill{ background:linear-gradient(90deg, var(--body), #5ff4e3); }
+    .sphere[data-s="mind"] .fill{ background:linear-gradient(90deg, var(--mind), #a5d8ff); }
+    .sphere[data-s="meaning"] .fill{ background:linear-gradient(90deg, var(--meaning), #d8c9ff); }
+    .pct{font-variant-numeric:tabular-nums;color:#fff;font-weight:800}
+
+    /* ===== Подпись дня + info ===== */
+    .daytitle{display:flex;align-items:center;justify-content:space-between;margin:6px 0 6px}
+    .daytitle .label{font-weight:900;font-size:18px;color:#fff}
+    .icon-btn{
+      width:36px;height:36px;border-radius:999px;
+      background:
+        linear-gradient(#0f3f87,#0c3270) padding-box,
+        linear-gradient(45deg, #19E0FF, #7AE7FF) border-box;
+      border:1px solid transparent;
+      display:grid;place-items:center;cursor:pointer;transition:transform .12s ease;
+      color:#fff; font-weight:900;
+    }
+    .icon-btn:hover{transform:translateY(-1px)}
+
+    /* ===== Ввод побед ===== */
+    .inputs{display:grid;grid-template-columns:1fr;gap:12px;margin-top:10px}
+    @media (min-width:740px){ .inputs{grid-template-columns:1fr 1fr 1fr} }
+    .input-card{
+      background:linear-gradient(180deg,#0f3f87,#0c3270);
+      border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px
+    }
+    .input-card .hdr{display:flex;align-items:center;gap:8px;font-weight:800;color:#fff}
+    .input{display:flex;gap:8px;align-items:center}
+    input[type="text"]{
+      flex:1;padding:12px 12px;border-radius:12px;border:1px solid #1A5ED1;background:#08356E;color:#fff;outline:none;font-size:14px
+    }
+    input::placeholder{color:#9CCAFF}
+    .submit{
+      width:44px;height:44px;border-radius:12px;
+      background:
+        linear-gradient(#0f3f87,#0c3270) padding-box,
+        linear-gradient(45deg, #19E0FF, #7AE7FF) border-box;
+      border:1px solid transparent;
+      display:grid;place-items:center;cursor:pointer;font-size:18px;color:#fff;font-weight:800
+    }
+    .small{font-size:12px;color:var(--muted)}
+
+    /* ===== Список побед ===== */
+    .list{margin-top:12px; display:grid; gap:8px}
+    .item{
+      background:linear-gradient(180deg,#0f3f87,#0c3270);
+      border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:10px;
+      display:flex;align-items:center;justify-content:space-between;gap:10px
+    }
+    .item .left{display:flex;align-items:flex-start;gap:8px}
+    .pill{font-size:12px;padding:4px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff}
+    .actions{display:flex;gap:6px}
+    .btn{
+      height:32px;min-width:32px;border-radius:10px;
+      background:
+        linear-gradient(#0f3f87,#0c3270) padding-box,
+        linear-gradient(45deg, #19E0FF, #7AE7FF) border-box;
+      border:1px solid transparent;display:grid;place-items:center;cursor:pointer;color:#fff;font-weight:800
+    }
+
+    /* ===== Модалка ===== */
+    .modal{position:fixed;inset:0;background:rgba(5,10,20,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+    .modal.show{display:flex}
+    .sheet{
+      width:min(880px,96vw);max-height:86vh;overflow:auto;background:#0f3f87;border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:14px 14px 16px;color:#fff
+    }
+    .sheet h3{margin:6px 0 12px}
+    .grid{display:grid;gap:10px}
+    @media (min-width:740px){ .grid{grid-template-columns:1fr 1fr 1fr} }
+    .card{background:#0c3270;border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:10px}
+    .card .title{display:flex;align-items:center;gap:8px;font-weight:900;margin-bottom:6px}
+    .modal .close{position:sticky;top:0;margin-left:auto;margin-bottom:8px}
+    .days::-webkit-scrollbar{height:8px}
+    .days::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:8px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- 1. Верх -->
+    <div class="topbar">
+      <div class="hello">
+        <div class="avatar">BB</div>
+        <div id="hello">Привет!</div>
+      </div>
+      <div class="streak" title="Серия дней с активностью">
+        <span class="ico">🔥</span><span id="streak">0</span>
+      </div>
+    </div>
+    <div class="sep"></div>
+
+    <!-- 2. Календарь -->
+    <div id="days" class="days" aria-label="Лента дней"></div>
+
+    <!-- 3. Прогресс-бары -->
+    <div class="spheres">
+      <div class="sphere" data-s="body">
+        <div class="row">
+          <div class="tag"><span class="dot" style="background:var(--body)"></span>Тело и энергия</div>
+          <div class="pct" id="pct-body">0/100</div>
+        </div>
+        <div class="meter"><div class="fill" id="bar-body"></div></div>
+      </div>
+      <div class="sphere" data-s="mind">
+        <div class="row">
+          <div class="tag"><span class="dot" style="background:var(--mind)"></span>Ум и фокус</div>
+          <div class="pct" id="pct-mind">0/100</div>
+        </div>
+        <div class="meter"><div class="fill" id="bar-mind"></div></div>
+      </div>
+      <div class="sphere" data-s="meaning">
+        <div class="row">
+          <div class="tag"><span class="dot" style="background:var(--meaning)"></span>Смысл и присутствие</div>
+          <div class="pct" id="pct-meaning">0/100</div>
+        </div>
+        <div class="meter"><div class="fill" id="bar-meaning"></div></div>
+      </div>
+    </div>
+
+    <!-- 4. Подпись дня + info -->
+    <div class="daytitle">
+      <div class="label" id="dayLabel">Сегодня</div>
+      <button class="icon-btn" id="infoBtn" title="Что означают сферы?"><b>i</b></button>
+    </div>
+
+    <!-- 5. Ввод побед -->
+    <div class="inputs">
+      <div class="input-card" data-s="body">
+        <div class="hdr"><span class="dot" style="background:var(--body)"></span>Тело и энергия</div>
+        <div class="input">
+          <input id="inp-body" type="text" placeholder="Напр.: 30 мин ходьбы · зарядка" />
+          <button class="submit" id="btn-body" title="Добавить победу">✔</button>
+        </div>
+        <div class="small">1-я победа дня: +3, последующие сегодня: +1</div>
+      </div>
+
+      <div class="input-card" data-s="mind">
+        <div class="hdr"><span class="dot" style="background:var(--mind)"></span>Ум и фокус</div>
+        <div class="input">
+          <input id="inp-mind" type="text" placeholder="Напр.: 2 фокус-сета · заметка CBT" />
+          <button class="submit" id="btn-mind" title="Добавить победу">✔</button>
+        </div>
+        <div class="small">1-я победа дня: +3, последующие сегодня: +1</div>
+      </div>
+
+      <div class="input-card" data-s="meaning">
+        <div class="hdr"><span class="dot" style="background:var(--meaning)"></span>Смысл и присутствие</div>
+        <div class="input">
+          <input id="inp-meaning" type="text" placeholder="Напр.: 10 мин медитации · акт ценности" />
+          <button class="submit" id="btn-meaning" title="Добавить победу">✔</button>
+        </div>
+        <div class="small">1-я победа дня: +3, последующие сегодня: +1</div>
+      </div>
+    </div>
+
+    <!-- Список побед -->
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty" style="display:none">Пока нет побед за этот день — самое время начать 💪</div>
+  </div>
+
+  <!-- Модалка -->
+  <div class="modal" id="modal">
+    <div class="sheet">
+      <button class="icon-btn close" id="closeModal">✕</button>
+      <h3>Три сферы развития</h3>
+      <div class="grid">
+        <div class="card">
+          <div class="title"><span class="dot" style="background:var(--body)"></span>Тело и энергия</div>
+          <div class="small">
+            <b>Описание.</b> База жизненной силы: движение, сон, питание и восстановление.<br/>
+            <b>Эффект.</б> Больше энергии и стабильное настроение; меньше стресса; лучше форма и здоровье.<br/>
+            <b>Что делать.</b> 7–10 тыс. шагов/день; 150 мин кардио/нед + силовые 2×; сон 7–9 ч; белок и овощи каждый день.
+          </div>
+        </div>
+        <div class="card">
+          <div class="title"><span class="dot" style="background:var(--mind)"></span>Ум и фокус</div>
+          <div class="small">
+            <b>Описание.</b> Управление вниманием и мыслями для ясных решений и устойчивости.<br/>
+            <b>Эффект.</b> Меньше тревоги и «шума»; больше уверенности и продуктивности; быстрее учишься.<br/>
+            <b>Что делать.</b> Фокус-сеты 25–50 мин; дневник мыслей (CBT) 1 запись/день; 3 благодарности; учёба 30–60 мин с самотестом.
+          </div>
+        </div>
+        <div class="card">
+          <div class="title"><span class="dot" style="background:var(--meaning)"></span>Смысл и присутствие</div>
+          <div class="small">
+            <b>Описание.</b> Внутренняя опора на ценности, принятие переживаний и связь с «большим».<br/>
+            <b>Эффект.</b> Глубокий покой; сострадание к себе и другим; ясное «зачем».<br/>
+            <b>Что делать.</b> Медитация/созерцание 5–15 мин; дыхание 6 ц/мин 5–10 мин; 1 «акт ценности»/нед; рефлексивное чтение 10–20 мин.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  /* ===== Telegram WebApp ===== */
+  const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+
+  // Берём из темы только акцент (текст — всегда белый)
+  function applyTheme() {
+    if (!tg) return;
+    const p = tg.themeParams || {};
+    const css = document.documentElement.style;
+    if (p.button_color) css.setProperty('--accent', '#' + p.button_color);
+    if (p.button_color) css.setProperty('--accent-2', '#' + p.button_color);
+  }
+
+  function setHello() {
+    const u = tg?.initDataUnsafe?.user;
+    const name = u?.first_name ? u.first_name : 'друг';
+    document.getElementById('hello').textContent = `Привет, ${name}!`;
+    const av = document.querySelector('.avatar');
+    av.textContent = (u?.first_name || 'BB').slice(0,2).toUpperCase();
+  }
+
+  /* ===== CloudStorage ===== */
+  function cloudSupported(){ return !!(tg && tg.CloudStorage); }
+  function cloudGetItem(key){
+    return new Promise((res,rej)=> tg.CloudStorage.getItem(key,(err,val)=> err?rej(err):res(val??'') ));
+  }
+  function cloudSetItem(key,val){
+    return new Promise((res,rej)=> tg.CloudStorage.setItem(key,String(val),(err,ok)=> (err||!ok)?rej(err||new Error('setItem failed')):res() ));
+  }
+
+  /* ===== Utils ===== */
+  const uuid = () =>
+    (crypto?.randomUUID) ? crypto.randomUUID()
+      : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,8);
+
+  const fmtISO = (d)=> new Date(d).toISOString().slice(0,10);
+  const todayISO = ()=> fmtISO(new Date());
+  const addDays = (iso,dx)=> fmtISO(new Date(new Date(iso).setDate(new Date(iso).getDate()+dx)));
+  const diffDays = (a,b)=> Math.round((new Date(a)-new Date(b))/86400000);
+  const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+  /* ===== State ===== */
+  const KEY = 'victory-tracker-v1';
+  let state = {
+    items: [], // {id,text,sphere:'body'|'mind'|'meaning',date:'YYYY-MM-DD',ts:number}
+    scores: { body:0, mind:0, meaning:0 },
+    createdAt: null
+  };
+
+  async function loadState(){
+    if (cloudSupported()){
+      try { const raw = await cloudGetItem(KEY); if (raw) return JSON.parse(raw); } catch(e){}
+    }
+    try { return JSON.parse(localStorage.getItem(KEY)) || state; } catch { return state; }
+  }
+  async function saveState(s){
+    if (cloudSupported()){ try { await cloudSetItem(KEY, JSON.stringify(s)); } catch(e){} }
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch(e){}
+  }
+
+  /* ===== Пересчёт очков (детерминированно) ===== */
+  function recomputeScores(){
+    const today = todayISO();
+    const allDates = state.items.map(i=>i.date);
+    const minItemDate = allDates.length ? allDates.reduce((a,b)=> a<b?a:b) : today;
+    const startDate = state.createdAt ? (state.createdAt < minItemDate ? state.createdAt : minItemDate) : minItemDate;
+
+    const counts = {};
+    state.items.forEach(it=>{
+      counts[it.date] = counts[it.date] || {body:0,mind:0,meaning:0};
+      counts[it.date][it.sphere] = (counts[it.date][it.sphere]||0) + 1;
+    });
+
+    const scores = { body:0, mind:0, meaning:0 };
+    let d = startDate;
+    while (new Date(d) <= new Date(today)){
+      const dayCounts = counts[d] || {body:0,mind:0,meaning:0};
+      ['body','mind','meaning'].forEach(s=>{
+        const c = dayCounts[s]||0;
+        if (c>0){ scores[s] += 3 + (c-1)*1; } else { if (d !== today) scores[s] -= 5; }
+        if (scores[s] < 0) scores[s] = 0;
+        if (scores[s] > 100) scores[s] = 100;
+      });
+      d = addDays(d, +1);
+    }
+    state.scores = scores;
+  }
+
+  /* ===== UI refs ===== */
+  const daysEl = document.getElementById('days');
+  const listEl = document.getElementById('list');
+  const emptyEl = document.getElementById('empty');
+  const dayLabelEl = document.getElementById('dayLabel');
+  const streakEl = document.getElementById('streak');
+
+  const bars = {
+    body: document.getElementById('bar-body'),
+    mind: document.getElementById('bar-mind'),
+    meaning: document.getElementById('bar-meaning'),
+  };
+  const pcts = {
+    body: document.getElementById('pct-body'),
+    mind: document.getElementById('pct-mind'),
+    meaning: document.getElementById('pct-meaning'),
+  };
+  const inputs = {
+    body: document.getElementById('inp-body'),
+    mind: document.getElementById('inp-mind'),
+    meaning: document.getElementById('inp-meaning'),
+  };
+  const buttons = {
+    body: document.getElementById('btn-body'),
+    mind: document.getElementById('btn-mind'),
+    meaning: document.getElementById('btn-meaning'),
+  };
+
+  /* ===== Календарь ===== */
+  let selectedDate = todayISO();
+
+  function labelForDay(iso){
+    const t = todayISO();
+    const d = diffDays(iso,t);
+    if (d===0) return 'Сегодня';
+    if (d===-1) return 'Вчера';
+    if (d===+1) return 'Завтра';
+    const dt = new Date(iso);
+    const dd = String(dt.getDate()).padStart(2,'0');
+    const mm = String(dt.getMonth()+1).padStart(2,'0');
+    return `${dd}.${mm}.${dt.getFullYear()}`;
+  }
+
+  function dayHasSphere(iso, sphere){
+    return state.items.some(it=> it.date===iso && it.sphere===sphere);
+  }
+
+  function renderDays(){
+    daysEl.innerHTML = '';
+    const start = addDays(todayISO(), -21);
+    const end = addDays(todayISO(), +7);
+    let cur = start;
+    while (new Date(cur) <= new Date(end)){
+      const dv = document.createElement('div');
+      dv.className = 'day' + (cur===selectedDate ? ' selected' : '');
+      dv.dataset.iso = cur;
+
+      const dow = document.createElement('div');
+      dow.className = 'dow';
+      dow.textContent = DOW[new Date(cur).getDay()];
+      const num = document.createElement('div');
+      num.className = 'num';
+      num.textContent = new Date(cur).getDate();
+
+      const r = document.createElement('div');
+      r.className = 'ring';
+      r.style.setProperty('--seg1', dayHasSphere(cur,'body') ? 'var(--body)' : 'var(--empty)');
+      r.style.setProperty('--seg2', dayHasSphere(cur,'mind') ? 'var(--mind)' : 'var(--empty)');
+      r.style.setProperty('--seg3', dayHasSphere(cur,'meaning') ? 'var(--meaning)' : 'var(--empty)');
+
+      dv.appendChild(dow);
+      dv.appendChild(num);
+      dv.appendChild(r);
+
+      dv.addEventListener('click', ()=>{
+        selectedDate = dv.dataset.iso;
+        renderDays();
+        renderDayTitle();
+        renderList();
+      });
+
+      daysEl.appendChild(dv);
+      cur = addDays(cur, +1);
+    }
+    const sel = daysEl.querySelector('.day.selected');
+    if (sel) sel.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+  }
+
+  /* ===== Streak ===== */
+  function calcStreak(){
+    const days = new Set(state.items.map(i=> i.date));
+    let d = todayISO();
+    if (!days.has(d)) d = addDays(d, -1);
+    let cnt = 0;
+    while (days.has(d)){ cnt++; d = addDays(d, -1); }
+    return cnt;
+  }
+
+  /* ===== Рендер прогресса/списка ===== */
+  function renderBars(){
+    ['body','mind','meaning'].forEach(s=>{
+      const v = Math.max(0, Math.min(100, Math.round(state.scores[s]||0)));
+      bars[s].style.width = v + '%';
+      pcts[s].textContent = v + '/100';
+    });
+  }
+  function renderDayTitle(){ dayLabelEl.textContent = labelForDay(selectedDate); }
+
+  function sphereLabel(s){ return s==='body' ? 'Тело' : (s==='mind' ? 'Ум' : 'Смысл'); }
+  function sphereColor(s){ return s==='body' ? 'var(--body)' : (s==='mind' ? 'var(--mind)' : 'var(--meaning)'); }
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  async function doSaveAndRerender(){
+    recomputeScores();
+    await saveState(state);
+    renderBars(); renderDays(); renderList(); streakEl.textContent = calcStreak();
+  }
+
+  function renderList(){
+    const items = state.items.filter(i=> i.date===selectedDate).sort((a,b)=> b.ts - a.ts);
+    listEl.innerHTML = '';
+    if (items.length === 0){ emptyEl.style.display = 'block'; return; }
+    emptyEl.style.display = 'none';
+
+    items.forEach(it=>{
+      const row = document.createElement('div'); row.className = 'item';
+      const left = document.createElement('div'); left.className = 'left';
+
+      const pill = document.createElement('div'); pill.className='pill'; pill.textContent = sphereLabel(it.sphere);
+      const text = document.createElement('div');
+      text.innerHTML = `<div>${escapeHtml(it.text)}</div><div class="small" style="color:${sphereColor(it.sphere)}">${it.date}</div>`;
+      left.appendChild(pill); left.appendChild(text);
+
+      const act = document.createElement('div'); act.className='actions';
+      const bEdit = document.createElement('button'); bEdit.className='btn'; bEdit.title='Редактировать'; bEdit.textContent='✎';
+      const bDel  = document.createElement('button'); bDel.className='btn';  bDel.title='Удалить';      bDel.textContent='🗑';
+
+      bEdit.addEventListener('click', async ()=>{
+        const nv = prompt('Измени текст победы:', it.text);
+        if (nv && nv.trim()){
+          it.text = nv.trim();
+          await doSaveAndRerender();
+        }
+      });
+      bDel.addEventListener('click', async ()=>{
+        if (confirm('Удалить эту победу?')){
+          state.items = state.items.filter(x=>x.id!==it.id);
+          await doSaveAndRerender();
+        }
+      });
+
+      act.appendChild(bEdit); act.appendChild(bDel);
+      row.appendChild(left); row.appendChild(act);
+      listEl.appendChild(row);
+    });
+  }
+
+  /* ===== Info modal ===== */
+  const modal = document.getElementById('modal');
+  document.getElementById('infoBtn').addEventListener('click', ()=> modal.classList.add('show'));
+  document.getElementById('closeModal').addEventListener('click', ()=> modal.classList.remove('show'));
+  modal.addEventListener('click', (e)=>{ if (e.target===modal) modal.classList.remove('show'); });
+
+  /* ===== Inputs ===== */
+  function bindInput(s){
+    buttons[s].addEventListener('click', async ()=>{
+      const t = inputs[s].value.trim();
+      if (!t) return;
+      state.items.push({ id: uuid(), text: t, sphere: s, date: selectedDate, ts: Date.now() });
+      inputs[s].value='';
+      await doSaveAndRerender();
+    });
+    inputs[s].addEventListener('keydown', async (e)=>{
+      if (e.key==='Enter'){
+        e.preventDefault();
+        const t = inputs[s].value.trim();
+        if (!t) return;
+        state.items.push({ id: uuid(), text: t, sphere: s, date: selectedDate, ts: Date.now() });
+        inputs[s].value='';
+        await doSaveAndRerender();
+      }
+    });
+  }
+  ['body','mind','meaning'].forEach(bindInput);
+
+  /* ===== Telegram MainButton ===== */
+  if (tg){
+    tg.ready(); tg.expand(); applyTheme(); setHello();
+    tg.onEvent('themeChanged', applyTheme);
+    tg.MainButton.setParams({ text: 'Добавить победу' });
+    tg.MainButton.onClick(async ()=>{
+      for (const s of ['body','mind','meaning']){
+        const t = inputs[s].value.trim();
+        if (t){
+          state.items.push({ id: uuid(), text: t, sphere: s, date: selectedDate, ts: Date.now() });
+          inputs[s].value='';
+          await doSaveAndRerender();
+          break;
+        }
+      }
+    });
+    tg.MainButton.show();
+  } else {
+    document.getElementById('hello').textContent = 'Привет!';
+  }
+
+  /* ===== Init ===== */
+  (async ()=>{
+    state = await loadState();
+    if (!state.createdAt){ state.createdAt = todayISO(); }
+    if (!state.scores){ state.scores = {body:0,mind:0,meaning:0}; }
+
+    recomputeScores();
+    await saveState(state);
+
+    renderBars();
+    renderDayTitle();
+    renderDays();
+    renderList();
+    streakEl.textContent = calcStreak();
+  })();
+});
+</script>
+</body>
+</html>
